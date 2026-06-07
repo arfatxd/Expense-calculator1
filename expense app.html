@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <title>Olive Budget — Android Expense Tracker</title>
+    <!-- Google Fonts: Inter + Poppins -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS via CDN + basic layer -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Lucide Icons (lightweight, for icons) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        * {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        h1, h2, h3, .font-heading {
+            font-family: 'Poppins', 'Inter', sans-serif;
+        }
+        /* Custom smooth bottom sheet transition & custom scroll */
+        .bottom-sheet {
+            transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1), opacity 0.2s ease;
+        }
+        .bottom-sheet.hidden-sheet {
+            transform: translateY(100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .bottom-sheet:not(.hidden-sheet) {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        /* fade-out animation for delete */
+        .fade-out {
+            animation: fadeOut 0.2s ease forwards;
+        }
+        @keyframes fadeOut {
+            to { opacity: 0; transform: translateX(8px); display: none; }
+        }
+        /* horizontal scroll categories & chips */
+        .scroll-x {
+            scrollbar-width: thin;
+            overflow-x: auto;
+            white-space: nowrap;
+            -webkit-overflow-scrolling: touch;
+        }
+        .scroll-x::-webkit-scrollbar {
+            height: 2px;
+        }
+        /* Touch friendly */
+        button, .chip, .category-btn {
+            min-height: 44px;
+            cursor: pointer;
+        }
+        /* Simulated Android container */
+        .phone-mock {
+            max-width: 412px;
+            width: 100%;
+            height: 892px;
+            max-height: 90vh;
+            border-radius: 2rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 8px #e8eae3;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+            background-color: #FFFFFF;
+        }
+        .phone-mock::-webkit-scrollbar {
+            width: 4px;
+        }
+        .phone-mock::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 8px;
+        }
+        .phone-mock::-webkit-scrollbar-thumb {
+            background: #A3B18A;
+            border-radius: 8px;
+        }
+        body {
+            background: #F7F8F5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 16px;
+        }
+        /* card & glassmorphism */
+        .stat-card {
+            background: linear-gradient(135deg, #556B2F 0%, #6B8E23 100%);
+        }
+        .toast-success {
+            position: fixed;
+            bottom: 30%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2E7D32;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-weight: 500;
+            z-index: 200;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+            animation: fadeUp 0.2s ease;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; bottom: 20%; }
+            to { opacity: 1; bottom: 30%; }
+        }
+        .category-grid-btn {
+            transition: all 0.1s ease;
+        }
+        .category-grid-btn.active-cat {
+            background-color: #6B8E23;
+            color: white;
+            border-color: #6B8E23;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        olive: '#6B8E23',
+                        darkOlive: '#556B2F',
+                        lightOlive: '#A3B18A',
+                        softBg: '#F7F8F5',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body>
+<div class="phone-mock relative bg-white flex flex-col">
+    <!-- Main content view container (dynamic screens) -->
+    <div class="flex-1 overflow-y-auto px-5 pb-24 pt-5" id="appViewContainer">
+        <!-- Dashboard Screen -->
+        <div id="screenDashboard" class="w-full">
+            <!-- Welcome header -->
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800 font-heading">Hello, Guest</h1>
+                    <p class="text-sm text-gray-500">track your spending wisely</p>
+                </div>
+                <div class="h-11 w-11 rounded-full bg-lightOlive flex items-center justify-center text-white shadow-sm">
+                    <i data-lucide="user" class="w-5 h-5"></i>
+                </div>
+            </div>
+            <!-- Monthly spending card -->
+            <div class="stat-card rounded-2xl p-5 text-white mb-6 shadow-md">
+                <p class="text-white/80 text-sm">Monthly Budget · $1,500</p>
+                <div class="flex justify-between items-end mt-1">
+                    <div>
+                        <p class="text-3xl font-bold" id="totalSpentAmount">$0</p>
+                        <p class="text-xs text-white/70">spent this month</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-lg font-semibold" id="remainingBudget">$1,500</p>
+                        <p class="text-xs text-white/70">remaining</p>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <div class="h-2 bg-white/30 rounded-full overflow-hidden">
+                        <div class="h-full bg-white rounded-full w-0" id="budgetProgressBar" style="width:0%"></div>
+                    </div>
+                    <p class="text-right text-xs mt-1 text-white/80" id="budgetPercent">0% used</p>
+                </div>
+            </div>
+            <!-- Quick category overview (horizontal scroll) -->
+            <div class="mb-5">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="font-semibold text-gray-700">Top categories</h2>
+                </div>
+                <div class="scroll-x flex gap-3 pb-2" id="categoryOverviewList"></div>
+            </div>
+            <!-- Recent transactions list (3 latest) -->
+            <div class="mb-3 flex justify-between items-center">
+                <h2 class="font-semibold text-gray-700">Recent transactions</h2>
+                <button id="viewAllHistoryBtn" class="text-xs text-olive font-medium">View all →</button>
+            </div>
+            <div id="recentTransactionsList" class="space-y-3"></div>
+        </div>
+
+        <!-- History Screen (hidden by default) -->
+        <div id="screenHistory" class="hidden w-full">
+            <div class="mb-4">
+                <h2 class="text-xl font-bold text-gray-800">Expense History</h2>
+                <div class="relative mt-2">
+                    <input type="text" id="searchInput" placeholder="Search notes or category..." class="w-full p-3 pl-9 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-olive">
+                    <i data-lucide="search" class="absolute left-3 top-3 w-4 h-4 text-gray-400"></i>
+                </div>
+                <!-- Filter chips -->
+                <div class="flex overflow-x-auto gap-2 mt-3 pb-1" id="filterChipsContainer"></div>
+            </div>
+            <div id="historyListContainer" class="space-y-3 pb-6"></div>
+        </div>
+
+        <!-- Analytics screen (hidden) -->
+        <div id="screenAnalytics" class="hidden w-full">
+            <h2 class="text-xl font-bold text-gray-800">Analytics</h2>
+            <p class="text-sm text-gray-500 mb-3">Spending distribution</p>
+            <div class="bg-white p-3 rounded-2xl shadow-sm border border-gray-100 mb-4">
+                <canvas id="spendingChart" width="400" height="300" style="max-height: 240px; width:100%"></canvas>
+            </div>
+            <div class="flex justify-between text-sm bg-gray-50 p-3 rounded-xl">
+                <span class="text-gray-600">Total spending</span>
+                <span class="font-bold text-gray-900" id="analyticsTotal">$0</span>
+            </div>
+            <div class="mt-5 bg-lightOlive/20 p-4 rounded-2xl">
+                <h3 class="font-semibold flex items-center gap-1"><i data-lucide="lightbulb" class="w-4 h-4"></i>Insights</h3>
+                <ul class="list-disc pl-5 mt-2 space-y-1 text-sm text-gray-700">
+                    <li id="insight1">✔ Track your largest expense category</li>
+                    <li id="insight2">✔ Stay within monthly budget of $1500</li>
+                </ul>
+            </div>
+            <div class="mt-4 text-center text-gray-400 text-xs">Month-over-month trend coming soon</div>
+        </div>
+
+        <!-- Category management screen (hidden) -->
+        <div id="screenCategories" class="hidden w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800">Categories</h2>
+                <button id="addNewCategoryBtn" class="bg-olive text-white px-4 py-2 rounded-full text-sm flex items-center gap-1"><i data-lucide="plus" class="w-4 h-4"></i> New</button>
+            </div>
+            <div id="categoriesGrid" class="grid grid-cols-2 gap-3"></div>
+        </div>
+    </div>
+
+    <!-- Bottom navigation + FAB -->
+    <div class="relative">
+        <div class="absolute -top-6 left-1/2 transform -translate-x-1/2 z-20">
+            <button id="fabAddExpense" class="bg-olive text-white rounded-full p-4 shadow-xl hover:bg-darkOlive transition-all duration-200 flex items-center justify-center w-14 h-14">
+                <i data-lucide="plus" class="w-7 h-7"></i>
+            </button>
+        </div>
+        <nav class="bg-white border-t border-gray-200 py-2 px-6 flex justify-between items-center rounded-t-2xl shadow-md">
+            <button data-nav="dashboard" class="nav-btn flex flex-col items-center text-gray-500 gap-1 transition"><i data-lucide="home" class="w-5 h-5"></i><span class="text-[11px]">Home</span></button>
+            <button data-nav="history" class="nav-btn flex flex-col items-center text-gray-500 gap-1 transition"><i data-lucide="list" class="w-5 h-5"></i><span class="text-[11px]">History</span></button>
+            <div class="w-10"></div>
+            <button data-nav="analytics" class="nav-btn flex flex-col items-center text-gray-500 gap-1 transition"><i data-lucide="pie-chart" class="w-5 h-5"></i><span class="text-[11px]">Stats</span></button>
+            <button data-nav="categories" class="nav-btn flex flex-col items-center text-gray-500 gap-1 transition"><i data-lucide="tag" class="w-5 h-5"></i><span class="text-[11px]">Tags</span></button>
+        </nav>
+    </div>
+
+    <!-- Add Expense Bottom Sheet Modal -->
+    <div id="expenseSheet" class="bottom-sheet hidden-sheet fixed bottom-0 left-0 right-0 bg-white rounded-t-3xl shadow-2xl z-30 transition-all max-w-[412px] mx-auto" style="margin:0 auto;">
+        <div class="p-6 pb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold">Add expense</h3>
+                <button id="closeSheetBtn" class="text-gray-400"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="text-center mb-5">
+                <span class="text-4xl font-bold text-gray-800">$</span>
+                <input type="number" id="expenseAmount" value="0.00" step="0.01" class="text-4xl font-bold text-center border-b-2 border-lightOlive outline-none w-32 inline-block bg-transparent">
+            </div>
+            <p class="text-sm text-gray-500 mb-2">Category</p>
+            <div class="grid grid-cols-3 gap-3 mb-4" id="categorySelectorGrid"></div>
+            <input type="text" id="expenseNote" placeholder="Note (e.g., Coffee, Uber)" class="w-full border border-gray-200 rounded-xl p-3 text-sm mb-3">
+            <input type="date" id="expenseDate" class="w-full border border-gray-200 rounded-xl p-3 text-sm mb-5">
+            <button id="saveExpenseBtn" class="w-full bg-olive hover:bg-darkOlive text-white font-semibold py-3 rounded-xl transition">Save Expense</button>
+            <button id="cancelExpenseBtn" class="w-full mt-2 text-gray-500 py-2 text-sm">Cancel</button>
+        </div>
+    </div>
+    <!-- Modal for new category (lightweight) -->
+    <div id="newCategoryModal" class="fixed inset-0 bg-black/30 flex items-center justify-center z-40 hidden" style="max-width:412px; margin:0 auto; left:0; right:0;">
+        <div class="bg-white p-5 rounded-2xl w-11/12 max-w-[320px]">
+            <h4 class="font-bold text-lg">Add category</h4>
+            <input type="text" id="newCatName" placeholder="Category name" class="w-full border p-2 rounded mt-3">
+            <input type="text" id="newCatEmoji" placeholder="Emoji (e.g. 🍕)" class="w-full border p-2 rounded mt-2">
+            <div class="flex gap-3 mt-4">
+                <button id="confirmNewCatBtn" class="bg-olive text-white px-4 py-2 rounded-full flex-1">Create</button>
+                <button id="closeModalBtn" class="bg-gray-200 px-4 py-2 rounded-full flex-1">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------- APP STATE ----------
+    let categories = [
+        { id: "cat1", name: "Food", emoji: "🍔" },
+        { id: "cat2", name: "Transport", emoji: "🚗" },
+        { id: "cat3", name: "Shopping", emoji: "🛍️" },
+        { id: "cat4", name: "Entertainment", emoji: "🎬" },
+        { id: "cat5", name: "Bills", emoji: "💡" }
+    ];
+    let expenses = [
+        { id: "e1", amount: 12.50, categoryId: "cat1", note: "Starbucks coffee", date: "2026-06-05" },
+        { id: "e2", amount: 35.00, categoryId: "cat2", note: "Uber ride", date: "2026-06-04" },
+        { id: "e3", amount: 89.99, categoryId: "cat3", note: "New sneakers", date: "2026-06-02" },
+        { id: "e4", amount: 24.99, categoryId: "cat4", note: "Cinema ticket", date: "2026-05-28" },
+        { id: "e5", amount: 120.00, categoryId: "cat5", note: "Electricity bill", date: "2026-06-01" },
+        { id: "e6", amount: 45.30, categoryId: "cat1", note: "Groceries", date: "2026-05-30" }
+    ];
+    const BUDGET_LIMIT = 1500;
+
+    // Helper functions
+    function getCurrentMonthYear() { const now = new Date(); return `${now.getFullYear()}-${now.getMonth()+1}`; }
+    function getMonthSpendingTotal() {
+        const now = new Date();
+        const currentYear = now.getFullYear();
+        const currentMonth = now.getMonth();
+        return expenses.filter(exp => {
+            const d = new Date(exp.date);
+            return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+        }).reduce((sum, e) => sum + e.amount, 0);
+    }
+    function getCategoryTotalMap() {
+        const map = new Map();
+        expenses.forEach(exp => { map.set(exp.categoryId, (map.get(exp.categoryId) || 0) + exp.amount); });
+        return map;
+    }
+
+    // UI update methods & chart
+    let chartInstance = null;
+    function renderDashboard() {
+        const total = getMonthSpendingTotal();
+        const remaining = Math.max(0, BUDGET_LIMIT - total);
+        const percent = (total / BUDGET_LIMIT) * 100;
+        document.getElementById("totalSpentAmount").innerText = `$${total.toFixed(2)}`;
+        document.getElementById("remainingBudget").innerText = `$${remaining.toFixed(2)}`;
+        document.getElementById("budgetProgressBar").style.width = `${Math.min(percent,100)}%`;
+        document.getElementById("budgetPercent").innerText = `${Math.min(percent,100).toFixed(0)}% used`;
+        // category overview (top 3 spend)
+        const catSpend = getCategoryTotalMap();
+        const overviewDiv = document.getElementById("categoryOverviewList");
+        overviewDiv.innerHTML = "";
+        const sorted = Array.from(catSpend.entries()).sort((a,b)=>b[1]-a[1]).slice(0,4);
+        sorted.forEach(([catId, amt]) => {
+            const cat = categories.find(c=>c.id===catId);
+            if(cat) overviewDiv.innerHTML += `<div class="bg-gray-50 p-3 rounded-xl min-w-[100px] text-center shadow-sm"><span class="text-xl">${cat.emoji}</span><p class="font-semibold text-sm">${cat.name}</p><span class="text-xs text-olive">$${amt.toFixed(2)}</span></div>`;
+        });
+        // recent 3 transactions
+        const sortedExp = [...expenses].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,3);
+        const recentHtml = sortedExp.map(exp => {
+            const cat = categories.find(c=>c.id===exp.categoryId);
+            return `<div class="flex justify-between items-center border-b border-gray-100 pb-2"><div class="flex gap-3"><div class="w-10 h-10 bg-lightOlive/20 rounded-full flex items-center justify-center">${cat?.emoji || "💸"}</div><div><p class="font-medium">${cat?.name}</p><p class="text-xs text-gray-400">${exp.note} • ${new Date(exp.date).toLocaleDateString()}</p></div></div><span class="font-semibold text-red-500">-$${exp.amount.toFixed(2)}</span></div>`;
+        }).join("");
+        document.getElementById("recentTransactionsList").innerHTML = recentHtml || "<p class='text-gray-400'>No transactions</p>";
+    }
+
+    function renderHistory(filterText = "", filterChip = "All") {
+        let filtered = [...expenses];
+        if(filterChip !== "All" && filterChip !== "Today" && filterChip !== "ThisWeek" && filterChip !== "ThisMonth") {
+            filtered = filtered.filter(e => e.categoryId === filterChip);
+        } else if(filterChip === "Today") {
+            const today = new Date().toISOString().slice(0,10);
+            filtered = filtered.filter(e => e.date === today);
+        } else if(filterChip === "ThisWeek") {
+            const now = new Date();
+            const startOfWeek = new Date(now.setDate(now.getDate() - now.getDay()));
+            filtered = filtered.filter(e => new Date(e.date) >= startOfWeek);
+        } else if(filterChip === "ThisMonth") {
+            const now = new Date();
+            const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            filtered = filtered.filter(e => new Date(e.date) >= startMonth);
+        }
+        if(filterText) {
+            filtered = filtered.filter(e => e.note.toLowerCase().includes(filterText.toLowerCase()) || 
+                categories.find(c=>c.id===e.categoryId)?.name.toLowerCase().includes(filterText.toLowerCase()));
+        }
+        const container = document.getElementById("historyListContainer");
+        container.innerHTML = filtered.sort((a,b)=>new Date(b.date)-new Date(a.date)).map(exp => {
+            const cat = categories.find(c=>c.id===exp.categoryId);
+            return `<div id="exp-${exp.id}" class="expense-card flex justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-gray-100 transition"><div class="flex gap-3"><div class="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">${cat?.emoji || "🧾"}</div><div><p class="font-semibold text-gray-800">${cat?.name}</p><p class="text-xs text-gray-500">${exp.note} • ${new Date(exp.date).toLocaleDateString()}</p></div></div><div class="flex items-center gap-2"><span class="font-bold text-red-500">-$${exp.amount.toFixed(2)}</span><button data-id="${exp.id}" class="delete-expense-btn text-gray-400 hover:text-red-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></div>`;
+        }).join("");
+        lucide.createIcons();
+        document.querySelectorAll(".delete-expense-btn").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+                const id = btn.getAttribute("data-id");
+                const card = document.getElementById(`exp-${id}`);
+                if(card) card.classList.add("fade-out");
+                setTimeout(() => { expenses = expenses.filter(e => e.id !== id); fullRefresh(); renderHistory(searchInput.value, activeChip); renderCategories(); }, 150);
+            });
+        });
+    }
+
+    let activeChip = "All";
+    let searchInput = "";
+    function updateHistoryUI() {
+        renderHistory(document.getElementById("searchInput")?.value || "", activeChip);
+    }
+    function renderFilterChips() {
+        const chipsDiv = document.getElementById("filterChipsContainer");
+        const chipList = ["All", "Today", "ThisWeek", "ThisMonth", ...categories.map(c=>c.id)];
+        chipsDiv.innerHTML = chipList.map(ch => {
+            let display = ch;
+            if(ch === "All") display = "All";
+            else if(ch === "Today") display = "Today";
+            else if(ch === "ThisWeek") display = "This Week";
+            else if(ch === "ThisMonth") display = "This Month";
+            else { const cat = categories.find(c=>c.id===ch); if(cat) display = `${cat.emoji} ${cat.name}`; else display = ch; }
+            return `<button data-chip="${ch}" class="chip px-4 py-2 rounded-full text-sm ${activeChip === ch ? 'bg-olive text-white' : 'bg-gray-100 text-gray-700'} transition">${display}</button>`;
+        }).join("");
+        document.querySelectorAll(".chip").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+                activeChip = btn.getAttribute("data-chip");
+                renderFilterChips();
+                updateHistoryUI();
+            });
+        });
+    }
+    function renderAnalytics() {
+        const catMap = getCategoryTotalMap();
+        const labels = [];
+        const data = [];
+        const bgColors = ["#6B8E23", "#556B2F", "#A3B18A", "#8FBC8F", "#C5D3A5"];
+        categories.forEach((cat, idx) => {
+            const amt = catMap.get(cat.id) || 0;
+            if(amt > 0) {
+                labels.push(`${cat.emoji} ${cat.name}`);
+                data.push(amt);
+            }
+        });
+        if(chartInstance) chartInstance.destroy();
+        const ctx = document.getElementById('spendingChart').getContext('2d');
+        chartInstance = new Chart(ctx, {
+            type: 'doughnut',
+            data: { labels, datasets: [{ data, backgroundColor: bgColors, borderWidth: 0, borderRadius: 8 }] },
+            options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom' } } }
+        });
+        const totalSpent = expenses.reduce((s,e)=>s+e.amount,0);
+        document.getElementById("analyticsTotal").innerText = `$${totalSpent.toFixed(2)}`;
+        const highestCat = categories.reduce((prev,curr)=>{ const s = getCategoryTotalMap().get(curr.id)||0; return s > (getCategoryTotalMap().get(prev.id)||0) ? curr : prev; }, categories[0]);
+        document.getElementById("insight1").innerHTML = `🔍 Top category: ${highestCat.emoji} ${highestCat.name} ($${(getCategoryTotalMap().get(highestCat.id)||0).toFixed(2)})`;
+        document.getElementById("insight2").innerHTML = getMonthSpendingTotal() > BUDGET_LIMIT ? "⚠️ You've exceeded monthly budget!" : "✅ On track to stay within budget this month.";
+    }
+    function renderCategories() {
+        const grid = document.getElementById("categoriesGrid");
+        grid.innerHTML = categories.map(cat => {
+            const count = expenses.filter(e=>e.categoryId===cat.id).length;
+            return `<div class="bg-gray-50 p-3 rounded-xl flex items-center gap-3"><span class="text-2xl">${cat.emoji}</span><div><p class="font-semibold">${cat.name}</p><p class="text-xs text-gray-500">${count} transactions</p></div></div>`;
+        }).join("");
+    }
+    function fullRefresh() { renderDashboard(); renderAnalytics(); if(document.getElementById("screenHistory").classList.contains("hidden")===false) updateHistoryUI(); renderCategories(); }
+    
+    // Bottom sheet logic + save expense
+    function showToast(msg) { const toast = document.createElement('div'); toast.className = 'toast-success'; toast.innerText = msg; document.body.appendChild(toast); setTimeout(()=>toast.remove(), 1500); }
+    const sheet = document.getElementById("expenseSheet");
+    function openSheet() { sheet.classList.remove("hidden-sheet"); document.getElementById("expenseAmount").focus(); }
+    function closeSheet() { sheet.classList.add("hidden-sheet"); }
+    document.getElementById("fabAddExpense").onclick = openSheet;
+    document.getElementById("closeSheetBtn").onclick = closeSheet;
+    document.getElementById("cancelExpenseBtn").onclick = closeSheet;
+    function renderCategorySelector(selectedId=null) {
+        const grid = document.getElementById("categorySelectorGrid");
+        grid.innerHTML = categories.map(cat => `<button type="button" data-catid="${cat.id}" class="category-grid-btn p-2 rounded-xl border ${selectedId===cat.id ? 'active-cat border-olive bg-olive text-white' : 'border-gray-200'} flex flex-col items-center"><span class="text-2xl">${cat.emoji}</span><span class="text-xs">${cat.name}</span></button>`).join("");
+        document.querySelectorAll(".category-grid-btn").forEach(btn => btn.addEventListener("click",()=>{document.querySelectorAll(".category-grid-btn").forEach(b=>b.classList.remove("active-cat","bg-olive","text-white")); btn.classList.add("active-cat","bg-olive","text-white"); window.selectedCategoryId=btn.getAttribute("data-catid");}));
+        window.selectedCategoryId = selectedId || categories[0].id;
+        if(selectedId) document.querySelector(`.category-grid-btn[data-catid="${selectedId}"]`)?.classList.add("active-cat","bg-olive","text-white");
+    }
+    document.getElementById("saveExpenseBtn").onclick = () => {
+        const amount = parseFloat(document.getElementById("expenseAmount").value);
+        const note = document.getElementById("expenseNote").value || "Expense";
+        const date = document.getElementById("expenseDate").value || new Date().toISOString().slice(0,10);
+        const catId = window.selectedCategoryId || categories[0].id;
+        if(isNaN(amount) || amount<=0) { alert("Enter valid amount"); return; }
+        const newId = "id_"+Date.now();
+        expenses.push({ id: newId, amount, categoryId: catId, note, date });
+        fullRefresh();
+        closeSheet();
+        showToast("Expense added ✓");
+        document.getElementById("expenseAmount").value = "0.00";
+        document.getElementById("expenseNote").value = "";
+        document.getElementById("expenseDate").value = new Date().toISOString().slice(0,10);
+    };
+    document.getElementById("expenseDate").valueAsDate = new Date();
+    // Category Modal
+    const modal = document.getElementById("newCategoryModal");
+    document.getElementById("addNewCategoryBtn").onclick = () => modal.classList.remove("hidden");
+    document.getElementById("closeModalBtn").onclick = () => modal.classList.add("hidden");
+    document.getElementById("confirmNewCatBtn").onclick = () => {
+        let name = document.getElementById("newCatName").value.trim();
+        let emoji = document.getElementById("newCatEmoji").value.trim() || "📌";
+        if(!name) { alert("Category name required"); return; }
+        const newId = "cat_"+Date.now();
+        categories.push({ id: newId, name, emoji });
+        renderCategorySelector();
+        renderCategories();
+        renderFilterChips();
+        fullRefresh();
+        modal.classList.add("hidden");
+        document.getElementById("newCatName").value = "";
+        document.getElementById("newCatEmoji").value = "";
+    };
+    // Navigation
+    const screens = { dashboard: "screenDashboard", history: "screenHistory", analytics: "screenAnalytics", categories: "screenCategories" };
+    function setActive(screenId) {
+        Object.values(screens).forEach(id => document.getElementById(id).classList.add("hidden"));
+        document.getElementById(screens[screenId]).classList.remove("hidden");
+        if(screenId === "history") { renderFilterChips(); updateHistoryUI(); }
+        if(screenId === "analytics") renderAnalytics();
+        if(screenId === "categories") renderCategories();
+        if(screenId === "dashboard") renderDashboard();
+        lucide.createIcons();
+    }
+    document.querySelectorAll(".nav-btn").forEach(btn => btn.addEventListener("click",()=>setActive(btn.getAttribute("data-nav"))));
+    document.getElementById("viewAllHistoryBtn").onclick = () => setActive("history");
+    // initial data
+    window.selectedCategoryId = categories[0].id;
+    renderCategorySelector(categories[0].id);
+    setActive("dashboard");
+    lucide.createIcons();
+    fullRefresh();
+</script>
+</body>
+</html>
